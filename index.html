@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="fil">
+<head>
+<meta charset="utf-8">
+<title>Hoops Roster Editor</title>
+<meta name="claude:search" content="A free basketball roster editor. Import players from CSV or JSON, search and filter, edit ratings with sliders, bulk-adjust an attribute for many players, and copy the result out as CSV or JSON. Looks like a jersey-number scoreboard. Similar to a player-ratings updater for basketball video games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#e9eef1;--card:#fff;--ink:#14202b;--mute:#5b6b78;--line:#cfd9df;--acc:#1f5fbf;--hot:#e8591a;--bar:#c7d6e6;--ok:#17794a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1820;--card:#18242f;--ink:#e8eff4;--mute:#8fa3b2;--line:#2a3a47;--acc:#6aa5ff;--hot:#ff7a3d;--bar:#2b4156;--ok:#4cc38a}}
+:root[data-theme="dark"]{--bg:#0f1820;--card:#18242f;--ink:#e8eff4;--mute:#8fa3b2;--line:#2a3a47;--acc:#6aa5ff;--hot:#ff7a3d;--bar:#2b4156;--ok:#4cc38a}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;max-width:640px;margin-inline:auto;padding:12px 12px 40px}
+h1,.num,.tab{font-family:"Barlow Condensed","Arial Narrow",sans-serif}
+h1{font-size:30px;margin:6px 0 2px;letter-spacing:.2px}
+.sub{color:var(--mute);margin:0 0 12px;font-size:14px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+.tab{flex:1;min-width:0;padding:9px 6px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;font-size:18px;font-weight:600;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input,select,textarea,button{font:inherit;color:inherit}
+input[type=text],input[type=number],select,textarea{width:100%;padding:10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card)}
+textarea{min-height:150px;font:13px/1.4 ui-monospace,Menlo,monospace}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;margin-bottom:10px}
+.btn{padding:10px 14px;border-radius:8px;border:1.5px solid var(--acc);background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--acc)}
+.btn.danger{border-color:var(--hot);color:var(--hot);background:transparent}
+.p{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;width:100%;text-align:left}
+.num{font-size:40px;font-weight:700;color:var(--hot);width:54px;text-align:center;line-height:1}
+.pi{flex:1;min-width:0}
+.pn{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm{color:var(--mute);font-size:13px}
+.bars{display:flex;gap:3px;margin-top:6px}
+.bars i{flex:1;height:6px;background:var(--bar);border-radius:2px;position:relative;overflow:hidden}
+.bars i b{position:absolute;inset:0 auto 0 0;background:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+label{display:block;font-size:14px;color:var(--mute);margin:8px 0 4px}
+.sl{display:flex;align-items:center;gap:10px}
+.sl input{flex:1;accent-color:var(--acc)}
+.sl span{width:34px;text-align:right;font-weight:600}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.ov.on{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92%;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px))}
+.big{font-size:56px;color:var(--hot);font-weight:700;line-height:1}
+.msg{min-height:22px;font-size:14px;color:var(--ok);margin:6px 0}
+.msg.err{color:var(--hot)}
+.empty{text-align:center;color:var(--mute);padding:28px 8px}
+</style>
+</head>
+<body>
+<h1>Hoops Roster Editor</h1>
+<p class="sub">Import, edit, and export player ratings. Libre lahat ng features.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div id="view"></div>
+
+<div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
+
+<script>
+const KEYS=[["three","3PT shooting"],["mid","Mid-range"],["fin","Finishing"],["play","Playmaking"],["def","Defense"],["ath","Athleticism"],["reb","Rebounding"]];
+const TABS=[["players","Players"],["bulk","Bulk edit"],["import","Import"],["export","Export"]];
+const SAMPLE=`name,team,pos,three,mid,fin,play,def,ath,reb
+Marco Reyes,Manila Kings,PG,84,78,70,88,66,74,45
+Jaime Cruz,Manila Kings,SG,88,82,68,70,62,72,48
+Tomas Villar,Manila Kings,C,40,55,82,50,85,70,90
+Ben Santos,Cebu Waves,SF,76,74,78,66,74,80,62
+Leo Ramos,Cebu Waves,PF,58,66,80,55,78,76,84
+Andre Lim,Cebu Waves,PG,80,70,66,86,60,78,42
+Kyle Dizon,Davao Hawks,SG,82,80,72,64,70,82,50
+Rico Bautista,Davao Hawks,C,35,50,78,48,88,68,92
+Noel Garcia,Davao Hawks,SF,72,70,76,68,76,84,66`;
+let players=[],q="",team="",tab="players",cur=null,nid=1,msg={t:"",e:false};
+
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function clamp(v){v=Math.round(Number(v));return isNaN(v)?50:Math.max(25,Math.min(99,v))}
+function ovr(p){return Math.round(KEYS.reduce((s,[k])=>s+p[k],0)/KEYS.length)}
+function save(){try{localStorage.setItem("hre-players",JSON.stringify(players))}catch(e){}}
+function load(){try{const s=localStorage.getItem("hre-players");if(s){players=JSON.parse(s);nid=players.reduce((m,p)=>Math.max(m,p.id),0)+1;return}}catch(e){}
+  players=parseCSV(SAMPLE)}
+
+function parseCSV(text){
+  const rows=[];let r=[],f="",inQ=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(inQ){if(c=='"'){if(text[i+1]=='"'){f+='"';i++}else inQ=false}else f+=c}
+    else if(c=='"')inQ=true;
+    else if(c==","){r.push(f);f=""}
+    else if(c=="\n"||c=="\r"){if(c=="\r"&&text[i+1]=="\n")i++;r.push(f);f="";if(r.some(x=>x.trim()))rows.push(r);r=[]}
+    else f+=c}
+  r.push(f);if(r.some(x=>x.trim()))rows.push(r);
+  if(rows.length<2)return [];
+  const h=rows[0].map(x=>x.trim().toLowerCase());
+  return rows.slice(1).map(row=>{const o={};h.forEach((k,i)=>o[k]=row[i]);return norm(o)});
+}
+function norm(o){
+  const p={id:nid++,name:String(o.name||"Unnamed").trim(),team:String(o.team||"FA").trim(),pos:String(o.pos||"").trim()};
+  KEYS.forEach(([k])=>p[k]=clamp(o[k]??50));return p;
+}
+function parseAny(text){
+  const t=text.trim();if(!t)return [];
+  if(t[0]=="["||t[0]=="{"){let j=JSON.parse(t);if(!Array.isArray(j))j=j.players||[j];return j.map(norm)}
+  return parseCSV(t);
+}
+function filtered(){const s=q.toLowerCase();return players.filter(p=>(!team||p.team==team)&&(!s||p.name.toLowerCase().includes(s)||p.team.toLowerCase().includes(s)))}
+function teams(){return [...new Set(players.map(p=>p.team))].sort()}
+
+function render(){
+  document.getElementById("tabs").innerHTML=TABS.map(([id,l])=>`<button class="tab" role="tab" aria-selected="${tab==id}" data-tab="${id}">${l}</button>`).join("");
+  const v=document.getElementById("view");
+  if(tab=="players")v.innerHTML=viewPlayers();
+  else if(tab=="bulk")v.innerHTML=viewBulk();
+  else if(tab=="import")v.innerHTML=viewImport();
+  else v.innerHTML=viewExport();
+}
+function viewPlayers(){
+  const list=filtered();
+  return `<div class="row"><input type="text" id="q" placeholder="Search name or team" value="${esc(q)}" aria-label="Search">
+  <select id="tf" style="width:42%" aria-label="Team"><option value="">All teams</option>${teams().map(t=>`<option ${t==team?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
+  <div class="row"><button class="btn" data-act="add">Add player</button><span class="pm" style="align-self:center">${list.length} of ${players.length} players</span></div>
+  <div id="list">${list.length?list.map(card).join(""):`<div class="empty">Walang player na tugma. Subukan ang ibang search o mag-import ng roster.</div>`}</div>`;
+}
+function card(p){return `<button class="p" data-id="${p.id}"><div class="num">${ovr(p)}</div><div class="pi"><div class="pn">${esc(p.name)}</div><div class="pm">${esc(p.team)}${p.pos?" – "+esc(p.pos):""}</div><div class="bars">${KEYS.map(([k])=>`<i><b style="width:${(p[k]-25)/74*100}%"></b></i>`).join("")}</div></div></button>`}
+function viewBulk(){
+  const n=filtered().length;
+  return `<div class="card"><p style="margin:0 0 8px">Babaguhin ang <b>${n}</b> player${n==1?"":"s"} na tugma sa filter sa Players tab${team||q?"":" (lahat, kasi walang filter)"}.</p>
+  <label for="ba">Attribute</label><select id="ba">${KEYS.map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select>
+  <label for="bv">Dagdag o bawas (halimbawa 3 o -2)</label><input type="number" id="bv" value="1" step="1">
+  <div class="row" style="margin-top:12px"><button class="btn" data-act="bulk">Apply to ${n}</button><button class="btn ghost" data-act="undo">Undo last</button></div>
+  <div class="msg ${msg.e?"err":""}" role="status">${esc(msg.t)}</div></div>`;
+}
+function viewImport(){
+  return `<div class="card"><p style="margin:0 0 8px">Mag-upload ng CSV o JSON file, o i-paste sa baba. Columns: name, team, pos, three, mid, fin, play, def, ath, reb.</p>
+  <input type="file" id="file" accept=".csv,.json,.txt" aria-label="Choose file">
+  <label for="paste">O i-paste dito</label><textarea id="paste" placeholder="name,team,pos,three,mid,fin,play,def,ath,reb"></textarea>
+  <div class="row" style="margin-top:10px"><button class="btn" data-act="imp-replace">Replace roster</button><button class="btn ghost" data-act="imp-add">Add to roster</button></div>
+  <button class="btn ghost" data-act="sample" style="width:100%">Load sample roster</button>
+  <div class="msg ${msg.e?"err":""}" role="status">${esc(msg.t)}</div></div>`;
+}
+function viewExport(){
+  return `<div class="card"><div class="row"><select id="fmt" aria-label="Format"><option value="csv">CSV</option><option value="json">JSON</option></select>
+  <button class="btn" data-act="copy">Copy</button>${(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())?'<button class="btn ghost" data-act="share">Share file</button>':""}</div>
+  <textarea id="out" readonly aria-label="Export">${esc(toCSV())}</textarea>
+  <p class="pm">Kopyahin at i-paste sa notes o file mo. ${players.length} players.</p>
+  <div class="msg" role="status">${esc(msg.t)}</div></div>`;
+}
+function toCSV(){const h=["name","team","pos",...KEYS.map(k=>k[0]),"ovr"];
+  const c=v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;
+  return [h.join(",")].concat(players.map(p=>[p.name,p.team,p.pos,...KEYS.map(([k])=>p[k]),ovr(p)].map(c).join(","))).join("\n")}
+function toJSON(){return JSON.stringify(players.map(p=>{const o={name:p.name,team:p.team,pos:p.pos};KEYS.forEach(([k])=>o[k]=p[k]);o.ovr=ovr(p);return o}),null,2)}
+
+let undoStack=null;
+function openEditor(id){
+  cur=players.find(p=>p.id==id);if(!cur)return;
+  const p=cur;
+  document.getElementById("sheet").innerHTML=`<div class="row" style="align-items:center"><div class="big num" id="eo">${ovr(p)}</div><div style="flex:1"><div class="pm">Overall</div></div><button class="btn ghost" data-act="close">Done</button></div>
+  <label for="en">Name</label><input type="text" id="en" value="${esc(p.name)}">
+  <div class="row" style="margin-top:8px"><div style="flex:2"><label for="et">Team</label><input type="text" id="et" value="${esc(p.team)}"></div><div style="flex:1"><label for="ep">Pos</label><input type="text" id="ep" value="${esc(p.pos)}"></div></div>
+  ${KEYS.map(([k,l])=>`<label for="s_${k}">${l}</label><div class="sl"><input type="range" min="25" max="99" id="s_${k}" data-k="${k}" value="${p[k]}"><span id="v_${k}">${p[k]}</span></div>`).join("")}
+  <div class="row" style="margin-top:16px"><button class="btn danger" data-act="del">Delete player</button></div>`;
+  document.getElementById("ov").classList.add("on");
+}
+function closeEditor(){document.getElementById("ov").classList.remove("on");cur=null;save();render()}
+
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-tab],[data-act],.p");if(!t)return;
+  if(t.dataset.tab){tab=t.dataset.tab;msg={t:"",e:false};render();return}
+  if(t.classList.contains("p")){openEditor(t.dataset.id);return}
+  const a=t.dataset.act;
+  if(a=="close")closeEditor();
+  else if(a=="add"){const p=norm({name:"New player",team:team||"FA"});players.unshift(p);save();openEditor(p.id)}
+  else if(a=="del"){players=players.filter(p=>p!==cur);closeEditor()}
+  else if(a=="bulk"){
+    const k=document.getElementById("ba").value,d=Number(document.getElementById("bv").value)||0,l=filtered();
+    undoStack=players.map(p=>({...p}));
+    l.forEach(p=>p[k]=clamp(p[k]+d));save();
+    msg={t:`Na-update ang ${l.length} player. Pwede mong i-undo.`,e:false};render()}
+  else if(a=="undo"){if(undoStack){players=undoStack;undoStack=null;save();msg={t:"Na-undo ang huling bulk edit.",e:false}}else msg={t:"Walang i-uundo.",e:true};render()}
+  else if(a=="sample"){nid=1;players=parseCSV(SAMPLE);save();msg={t:"Na-load ang sample roster.",e:false};render()}
+  else if(a=="imp-replace"||a=="imp-add")doImport(a=="imp-replace");
+  else if(a=="share"){shareFile()}
+  else if(a=="copy"){const o=document.getElementById("out");o.focus();o.select();
+    let ok=false;try{ok=document.execCommand("copy")}catch(x){}
+    if(!ok&&navigator.clipboard){navigator.clipboard.writeText(o.value).then(()=>flash("Na-copy na."),()=>flash("Pindutin nang matagal ang text para i-copy."));return}
+    flash(ok?"Na-copy na.":"Pindutin nang matagal ang text para i-copy.")}
+});
+async function shareFile(){
+  try{const f=document.getElementById("fmt").value,name="roster."+f,data=f=="csv"?toCSV():toJSON();
+    const P=Capacitor.Plugins;
+    const w=await P.Filesystem.writeFile({path:name,data,directory:"CACHE",encoding:"utf8"});
+    await P.Share.share({title:"Roster",files:[w.uri]})}
+  catch(x){flash("Hindi na-share: "+(x&&x.message||"error"))}
+}
+function flash(t){msg={t,e:false};const m=document.querySelector(".msg");if(m)m.textContent=t}
+function doImport(replace){
+  const f=document.getElementById("file").files[0],pa=document.getElementById("paste").value;
+  const go=text=>{try{const l=parseAny(text);if(!l.length)throw new Error("Walang nabasang player. Check ang columns at format.");
+    players=replace?l:players.concat(l);save();msg={t:`Na-import ang ${l.length} player.`,e:false}}catch(x){msg={t:x.message||"Hindi mabasa ang file.",e:true}}render()};
+  if(pa.trim())go(pa);else if(f){const r=new FileReader();r.onload=()=>go(String(r.result));r.onerror=()=>{msg={t:"Hindi mabasa ang file.",e:true};render()};r.readAsText(f)}
+  else{msg={t:"Pumili ng file o mag-paste muna.",e:true};render()}
+}
+document.addEventListener("input",e=>{
+  const t=e.target;
+  if(t.id=="q"){q=t.value;const pos=t.selectionStart;document.getElementById("list").innerHTML=filtered().length?filtered().map(card).join(""):`<div class="empty">Walang player na tugma.</div>`}
+  else if(t.dataset.k&&cur){cur[t.dataset.k]=Number(t.value);document.getElementById("v_"+t.dataset.k).textContent=t.value;document.getElementById("eo").textContent=ovr(cur)}
+  else if(t.id=="en"&&cur)cur.name=t.value;
+  else if(t.id=="et"&&cur)cur.team=t.value;
+  else if(t.id=="ep"&&cur)cur.pos=t.value;
+});
+document.addEventListener("change",e=>{
+  if(e.target.id=="tf"){team=e.target.value;render()}
+  else if(e.target.id=="fmt")document.getElementById("out").value=e.target.value=="csv"?toCSV():toJSON();
+});
+document.getElementById("ov").addEventListener("click",e=>{if(e.target.id=="ov")closeEditor()});
+load();render();
+</script>
+</body>
+</html>
